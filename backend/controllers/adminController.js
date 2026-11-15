@@ -22,8 +22,8 @@ export const AdminController = {
       const { id } = req.params;
       const { status } = req.body;
 
-      if (!['new', 'in-review', 'resolved'].includes(status)) {
-        return res.status(400).json({ error: 'Invalid status. Must be new, in-review, or resolved.' });
+      if (!['new', 'old', 'in-review', 'resolved'].includes(status)) {
+        return res.status(400).json({ error: 'Invalid status. Must be new, old, in-review, or resolved.' });
       }
 
       const updated = Storage.updateEnquiryStatus(id, status);

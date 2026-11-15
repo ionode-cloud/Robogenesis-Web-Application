@@ -6,6 +6,7 @@ import WallpaperLayer from './WallpaperLayer.jsx';
 
 import WinSectionHome from './windows/WinSectionHome.jsx';
 import WinSectionAbout from './windows/WinSectionAbout.jsx';
+import WinSectionBlogs from './windows/WinSectionBlogs.jsx';
 import WinSectionDomains from './windows/WinSectionDomains.jsx';
 import WinSectionProducts from './windows/WinSectionProducts.jsx';
 import WinSectionWebDev from './windows/WinSectionWebDev.jsx';
@@ -142,6 +143,19 @@ export default function MacOSDesktop({ isOpen, onClose }) {
         onFocus={() => focusWin('win-section-about')}
         onCloseOs={onClose}
         onOpenWin={openWin}
+      />
+
+      {/* 2.5. Blogs (Engineering, Robotics & AI Research Blogs) */}
+      <WinSectionBlogs
+        isOpen={openWindows.has('win-section-blogs')}
+        isMinimized={minimizedWindows.has('win-section-blogs')}
+        isFocused={focusedWindow === 'win-section-blogs'}
+        zIndex={zIndexMap['win-section-blogs']}
+        onClose={() => closeWin('win-section-blogs')}
+        onMin={() => minimizeWin('win-section-blogs')}
+        onFocus={() => focusWin('win-section-blogs')}
+        onOpenWin={openWin}
+        onCloseOs={onClose}
       />
 
       {/* 3. Domains (contains Neural Brain Mesh inside) */}

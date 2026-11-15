@@ -1,20 +1,35 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { connectDB } from './config/db.js';
-import { initAdminStorage, syncStorageWithDatabase } from './services/storage.js';
+import { initAdminStorage, initBlogStorage, syncStorageWithDatabase } from './services/storage.js';
 import authRoutes from './routes/authRoutes.js';
 import contactRoutes from './routes/contactRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import blogRoutes from './routes/blogRoutes.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 dotenv.config();
+
+const UPLOADS_DIR = path.resolve(__dirname, 'uploads');
+
+// Ensure uploads folder exists
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
 
-// Initialize local admin storage on startup
+// Initialize local admin and blog storage on startup
 initAdminStorage();
+initBlogStorage();
 
 // Connect to MongoDB Atlas and synchronize data
 connectDB().then((connected) => {
@@ -69,7 +84,11 @@ app.use(
   })
 );
 app.options('*', cors());
-app.use(express.json());
+app.use(express.json({ limit: '250mb' }));
+app.use(express.urlencoded({ extended: true, limit: '250mb' }));
+
+// Static uploads directory for media storage (images & videos)
+app.use('/uploads', express.static(UPLOADS_DIR));
 
 // Ensure MongoDB connection is initialized for incoming requests
 app.use(async (req, res, next) => {
@@ -109,6 +128,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/blogs', blogRoutes);
 
 // Root informational endpoint
 app.get('/api', (req, res) => {
@@ -119,6 +139,7 @@ app.get('/api', (req, res) => {
       auth: '/api/auth',
       contact: '/api/contact',
       admin: '/api/admin',
+      blogs: '/api/blogs',
       health: '/api/health',
     },
   });
@@ -134,6 +155,11 @@ if (process.env.VERCEL !== '1' && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
   const server = app.listen(PORT, () => {
     console.log(`Robogenesis Backend Server active on port ${PORT}`);
   });
+
+  // Support large video file uploads up to 200MB without timeout
+  server.setTimeout(300000); // 5 minutes
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {

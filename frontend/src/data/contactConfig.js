@@ -2,15 +2,19 @@
 
 export const CONTACT_INFO = {
   addressName: 'Robogenesis',
-  addressLine1: 'Technology & Education Training Center',
+  addressLine1: 'Plot: 282/1998, 2nd floor, side of NH16, near to Aradhya Medicine Store',
+  addressArea: 'Patrapada',
+  addressState: 'Odisha',
+  addressPostalCode: '751019',
   addressCountry: 'India',
-  fullAddress: 'Robogenesis, Technology & Education Training Center, India',
-  phoneDisplay: '+91 XXXXX XXXXX',
-  phoneCallable: '+910000000000',
+  fullAddress: 'Plot: 282/1998, 2nd floor, side of NH16, near to Aradhya Medicine Store, Patrapada, Odisha 751019',
+  phoneDisplay: '+91 98535 83228',
+  phoneCallable: '+919853583228',
   email: 'info@robogenesis.com',
   workingHours: 'Monday – Saturday, 9:00 AM – 6:00 PM',
   workingDays: 'Monday – Saturday',
   workingTime: '9:00 AM – 6:00 PM',
+  mapUrl: 'https://maps.app.goo.gl/ufYrxk6sRye8SSUk9',
 };
 
 export const CONTACT_METHODS = [
@@ -90,14 +94,15 @@ export const CONTACT_FAQS = [
 ];
 
 export const LOCATION_CONFIG = {
-  title: 'Robogenesis Training Center',
-  address: 'Robogenesis Technology & Education Training Center, India',
-  latitude: null,
-  longitude: null,
-  mapUrl: '', // Configurable Google Maps or OpenStreetMap embed URL
-  directionsUrl: '', // Optional directions link
-  placeholderText: 'Location details coming soon.',
-  placeholderSubtext: 'Our campus and training center visit schedule is available upon appointment.',
+  title: 'Robogenesis Innovation & Training Center',
+  address: 'Plot: 282/1998, 2nd floor, side of NH16, near to Aradhya Medicine Store, Patrapada, Odisha 751019',
+  landmark: 'Near Aradhya Medicine Store, Side of NH16',
+  area: 'Patrapada, Odisha 751019',
+  phone: '+91 98535 83228',
+  mapUrl: 'https://maps.app.goo.gl/ufYrxk6sRye8SSUk9',
+  directionsUrl: 'https://maps.app.goo.gl/ufYrxk6sRye8SSUk9',
+  embedMapUrl: 'https://maps.google.com/maps?q=Plot:+282/1998,+near+Aradhya+Medicine+Store,+Patrapada,+Odisha+751019&t=&z=16&ie=UTF8&iwloc=&output=embed',
+  note: 'Physical location visits are arranged during working hours (Mon–Sat, 9:00 AM – 6:00 PM). Please call or submit an enquiry prior to your visit.',
 };
 
 export const SOCIAL_LINKS = {

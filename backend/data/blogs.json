@@ -1,0 +1,18 @@
+[
+  {
+    "id": "blg_1793876869736_t2gm4",
+    "title": "Autonomous SLAM & LiDAR Navigation for Quadruped Robots",
+    "slug": "autonomous-slam-lidar-navigation-for-quadruped-robots",
+    "description": "Explores the mathematical and algorithmic pipeline for real-time 3D LiDAR SLAM, Cartographer sensor fusion, and dynamic gait trajectory planning on quadruped robotic platforms.",
+    "content": "### Overview of Autonomous SLAM\n\nQuadruped locomotion introduces intense high-frequency vibrations and dynamic pitch/roll variations that traditional wheeled mobile robots do not experience.\n\n### Sensor Fusion Architecture\n- 32-beam 3D LiDAR\n- 6-DoF High-Precision IMU\n- Real-time kinematic state estimation with Extended Kalman Filter (EKF)\n\n### Experimental Benchmarks\nField tests demonstrated sub-centimeter localization accuracy across irregular outdoor terrains and indoor staircase navigation.",
+    "imageUrl": "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=1200&q=80",
+    "videoUrl": "",
+    "published": true,
+    "author": "Robogenesis Administrator",
+    "category": "Robotics & AI",
+    "readTime": "5 min read",
+    "tags": [],
+    "createdAt": "2026-11-05T11:07:49.736Z",
+    "updatedAt": "2026-11-05T11:07:49.736Z"
+  }
+]

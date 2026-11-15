@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   FiBarChart2,
   FiMail,
@@ -26,14 +26,38 @@ import {
   FiPlusCircle,
   FiInbox,
   FiLoader,
+  FiFileText,
+  FiCalendar,
+  FiSun,
+  FiMoon,
+  FiFilter,
+  FiRefreshCw,
+  FiExternalLink,
 } from 'react-icons/fi';
 import logoImg from '../assets/logo.png';
 import { SiGmail } from 'react-icons/si';
 import { getApiBaseUrl } from '../config/api.js';
+import AdminBlogManagement from '../components/admin/AdminBlogManagement.jsx';
+import LoginModal from '../components/LoginModal.jsx';
+
+// Helper to determine status: 'new' for the first 7 days, then automatically 'old'
+export const getEnquiryEffectiveStatus = (enq) => {
+  if (!enq) return 'new';
+  const rawStatus = (enq.status || 'new').toLowerCase().trim();
+  if (rawStatus === 'in-review' || rawStatus === 'resolved') {
+    return rawStatus;
+  }
+  const dateVal = enq.submittedAt || enq.createdAt;
+  if (!dateVal) return 'new';
+  const submittedTime = new Date(dateVal).getTime();
+  if (isNaN(submittedTime)) return 'new';
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  return Date.now() - submittedTime <= SEVEN_DAYS_MS ? 'new' : 'old';
+};
 
 export default function AdminPage({ onNavigate, onOpenLogin }) {
   const API_BASE = getApiBaseUrl();
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'enquiries' | 'users' | 'credentials'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'enquiries' | 'blogs' | 'users' | 'credentials'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -41,6 +65,7 @@ export default function AdminPage({ onNavigate, onOpenLogin }) {
   // Data states
   const [enquiries, setEnquiries] = useState([]);
   const [users, setUsers] = useState([]);
+  const [blogsCount, setBlogsCount] = useState(0);
   const [adminProfile, setAdminProfile] = useState(null);
 
   // Generate direct Gmail Compose URL for client enquiries
@@ -75,6 +100,34 @@ Autonomous Robotics & Smart Systems
   const [sourceFilter, setSourceFilter] = useState('all');
   const [userSearch, setUserSearch] = useState('');
 
+  // Global Navbar States (Search, Theme Mode, Calendar Date Filter across all tabs)
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [selectedDate, setSelectedDate] = useState(''); // 'YYYY-MM-DD'
+  const dateInputRef = useRef(null);
+  const [themeMode, setThemeMode] = useState(() => {
+    return localStorage.getItem('admin_theme_mode') || 'light';
+  });
+
+  const toggleThemeMode = () => {
+    setThemeMode((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      localStorage.setItem('admin_theme_mode', next);
+      return next;
+    });
+  };
+
+  // Helper: Match record date against selectedDate (YYYY-MM-DD in local time)
+  const matchesSelectedDate = (dateVal, filterDateStr) => {
+    if (!filterDateStr) return true;
+    if (!dateVal) return false;
+    const d = new Date(dateVal);
+    if (isNaN(d.getTime())) return false;
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}` === filterDateStr;
+  };
+
   // Selected enquiry for detail modal
   const [selectedEnquiry, setSelectedEnquiry] = useState(null);
 
@@ -99,6 +152,7 @@ Autonomous Robotics & Smart Systems
   };
 
   // Authenticated state tracking
+  const [token, setToken] = useState(() => localStorage.getItem('robogenesis_token') || '');
   const [currentUser, setCurrentUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('robogenesis_user') || 'null');
@@ -106,9 +160,20 @@ Autonomous Robotics & Smart Systems
       return null;
     }
   });
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
-  const token = localStorage.getItem('robogenesis_token') || '';
-  const isAdmin = currentUser && currentUser.role === 'admin';
+  const isAdmin = currentUser && currentUser.role === 'admin' && Boolean(token);
+
+  // Handle successful login
+  const handleLoginSuccess = (user) => {
+    const freshToken = localStorage.getItem('robogenesis_token') || '';
+    setToken(freshToken);
+    setCurrentUser(user);
+    setSessionExpired(false);
+    setError(null);
+    setIsLoginModalOpen(false);
+  };
 
   // Logout Handler - Clears session and returns to landing page
   const handleLogout = () => {
@@ -129,7 +194,7 @@ Autonomous Robotics & Smart Systems
   };
 
   const fetchAdminData = useCallback(async () => {
-    if (!isAdmin) {
+    if (!isAdmin || !token) {
       setIsLoading(false);
       return;
     }
@@ -143,11 +208,25 @@ Autonomous Robotics & Smart Systems
     };
 
     try {
-      const [enqRes, usersRes, credRes] = await Promise.all([
+      const [enqRes, usersRes, credRes, blogsRes] = await Promise.all([
         fetch(`${API_BASE}/api/admin/enquiries`, { headers }),
         fetch(`${API_BASE}/api/admin/users`, { headers }),
         fetch(`${API_BASE}/api/admin/credentials`, { headers }),
+        fetch(`${API_BASE}/api/admin/blogs`, { headers }),
       ]);
+
+      // Check for 401 Unauthorized across responses
+      if (
+        enqRes.status === 401 ||
+        usersRes.status === 401 ||
+        credRes.status === 401 ||
+        blogsRes.status === 401
+      ) {
+        setSessionExpired(true);
+        setError('Your administrator session has expired or requires authentication. Please sign in again.');
+        setIsLoading(false);
+        return;
+      }
 
       if (enqRes.ok) {
         const enqData = await enqRes.json();
@@ -156,6 +235,10 @@ Autonomous Robotics & Smart Systems
       if (usersRes.ok) {
         const uData = await usersRes.json();
         setUsers(uData.users || []);
+      }
+      if (blogsRes.ok) {
+        const bData = await blogsRes.json();
+        setBlogsCount(bData.blogs?.length || 0);
       }
       if (credRes.ok) {
         const cData = await credRes.json();
@@ -170,7 +253,7 @@ Autonomous Robotics & Smart Systems
     } finally {
       setIsLoading(false);
     }
-  }, [isAdmin, token]);
+  }, [isAdmin, token, API_BASE]);
 
   useEffect(() => {
     fetchAdminData();
@@ -389,26 +472,40 @@ Autonomous Robotics & Smart Systems
 
   const getSourceBadgeColor = (source) => {
     const s = (source || 'Contact Us').toLowerCase();
-    if (s.includes('product')) return { color: '#0284c7', bg: 'rgba(2, 132, 199, 0.1)', border: 'rgba(2, 132, 199, 0.28)', Icon: FiPackage };
-    if (s.includes('domain')) return { color: '#7c3aed', bg: 'rgba(124, 58, 237, 0.1)', border: 'rgba(124, 58, 237, 0.28)', Icon: FiCpu };
-    if (s.includes('web')) return { color: '#4f46e5', bg: 'rgba(79, 70, 229, 0.1)', border: 'rgba(79, 70, 229, 0.28)', Icon: FiCode };
-    if (s.includes('about') || s.includes('course')) return { color: '#059669', bg: 'rgba(5, 150, 105, 0.1)', border: 'rgba(5, 150, 105, 0.28)', Icon: FiBookOpen };
-    if (s.includes('home')) return { color: '#e11d48', bg: 'rgba(225, 29, 72, 0.1)', border: 'rgba(225, 29, 72, 0.28)', Icon: FiHome };
-    if (s.includes('newsletter')) return { color: '#d97706', bg: 'rgba(217, 119, 6, 0.1)', border: 'rgba(217, 119, 6, 0.28)', Icon: FiSend };
-    return { color: '#0d9488', bg: 'rgba(13, 148, 136, 0.1)', border: 'rgba(13, 148, 136, 0.28)', Icon: FiMessageSquare };
+    const isDark = themeMode === 'dark';
+    if (s.includes('product')) return { color: isDark ? '#38bdf8' : '#0284c7', bg: isDark ? 'rgba(56, 189, 248, 0.15)' : 'rgba(2, 132, 199, 0.1)', border: isDark ? 'rgba(56, 189, 248, 0.3)' : 'rgba(2, 132, 199, 0.28)', Icon: FiPackage };
+    if (s.includes('domain')) return { color: isDark ? '#c084fc' : '#7c3aed', bg: isDark ? 'rgba(192, 132, 252, 0.15)' : 'rgba(124, 58, 237, 0.1)', border: isDark ? 'rgba(192, 132, 252, 0.3)' : 'rgba(124, 58, 237, 0.28)', Icon: FiCpu };
+    if (s.includes('web')) return { color: isDark ? '#818cf8' : '#4f46e5', bg: isDark ? 'rgba(129, 140, 248, 0.15)' : 'rgba(79, 70, 229, 0.1)', border: isDark ? 'rgba(129, 140, 248, 0.3)' : 'rgba(79, 70, 229, 0.28)', Icon: FiCode };
+    if (s.includes('about') || s.includes('course')) return { color: isDark ? '#34d399' : '#059669', bg: isDark ? 'rgba(52, 211, 153, 0.15)' : 'rgba(5, 150, 105, 0.1)', border: isDark ? 'rgba(52, 211, 153, 0.3)' : 'rgba(5, 150, 105, 0.28)', Icon: FiBookOpen };
+    if (s.includes('home')) return { color: isDark ? '#fb7185' : '#e11d48', bg: isDark ? 'rgba(251, 113, 133, 0.15)' : 'rgba(225, 29, 72, 0.1)', border: isDark ? 'rgba(251, 113, 133, 0.3)' : 'rgba(225, 29, 72, 0.28)', Icon: FiHome };
+    if (s.includes('newsletter')) return { color: isDark ? '#fbbf24' : '#d97706', bg: isDark ? 'rgba(251, 191, 36, 0.15)' : 'rgba(217, 119, 6, 0.1)', border: isDark ? 'rgba(251, 191, 36, 0.3)' : 'rgba(217, 119, 6, 0.28)', Icon: FiSend };
+    return { color: isDark ? '#2dd4bf' : '#0d9488', bg: isDark ? 'rgba(45, 212, 191, 0.15)' : 'rgba(13, 148, 136, 0.1)', border: isDark ? 'rgba(45, 212, 191, 0.3)' : 'rgba(13, 148, 136, 0.28)', Icon: FiMessageSquare };
   };
 
-  // Filtered enquiries
+  // Filtered enquiries (supports global search + calendar date filter)
   const filteredEnquiries = enquiries.filter((e) => {
-    const matchesSearch =
-      (e.fullName || '').toLowerCase().includes(enquirySearch.toLowerCase()) ||
-      (e.email || '').toLowerCase().includes(enquirySearch.toLowerCase()) ||
-      (e.domain || '').toLowerCase().includes(enquirySearch.toLowerCase()) ||
-      (e.sourceTab || '').toLowerCase().includes(enquirySearch.toLowerCase()) ||
-      (e.enquiryType || '').toLowerCase().includes(enquirySearch.toLowerCase()) ||
-      (e.message || '').toLowerCase().includes(enquirySearch.toLowerCase());
+    // 1. Calendar Date Filter
+    if (selectedDate && !matchesSelectedDate(e.submittedAt || e.createdAt, selectedDate)) {
+      return false;
+    }
 
-    const matchesStatus = statusFilter === 'all' || e.status === statusFilter;
+    // 2. Search match (combines navbar globalSearch and tab enquirySearch)
+    const activeSearch = (globalSearch || enquirySearch).trim().toLowerCase();
+    const matchesSearch =
+      !activeSearch ||
+      (e.fullName || '').toLowerCase().includes(activeSearch) ||
+      (e.email || '').toLowerCase().includes(activeSearch) ||
+      (e.domain || '').toLowerCase().includes(activeSearch) ||
+      (e.sourceTab || '').toLowerCase().includes(activeSearch) ||
+      (e.enquiryType || '').toLowerCase().includes(activeSearch) ||
+      (e.phone || '').toLowerCase().includes(activeSearch) ||
+      (e.message || '').toLowerCase().includes(activeSearch);
+
+    const effectiveStatus = getEnquiryEffectiveStatus(e);
+    const matchesStatus =
+      statusFilter === 'all' ||
+      effectiveStatus === statusFilter ||
+      (e.status || '').toLowerCase() === statusFilter;
 
     const matchesSource =
       sourceFilter === 'all' ||
@@ -417,17 +514,53 @@ Autonomous Robotics & Smart Systems
     return matchesSearch && matchesStatus && matchesSource;
   });
 
-  // Filtered users
+  // Filtered users (supports global search + calendar date filter)
   const filteredUsers = users.filter((u) => {
+    if (selectedDate && !matchesSelectedDate(u.createdAt || u.registeredDate || u.lastLogin, selectedDate)) {
+      return false;
+    }
+    const activeSearch = (globalSearch || userSearch).trim().toLowerCase();
     return (
-      (u.name || '').toLowerCase().includes(userSearch.toLowerCase()) ||
-      (u.email || '').toLowerCase().includes(userSearch.toLowerCase())
+      !activeSearch ||
+      (u.name || '').toLowerCase().includes(activeSearch) ||
+      (u.email || '').toLowerCase().includes(activeSearch) ||
+      (u.role || '').toLowerCase().includes(activeSearch)
     );
   });
 
-  const newEnquiriesCount = enquiries.filter((e) => e.status === 'new').length;
-  const inReviewCount = enquiries.filter((e) => e.status === 'in-review').length;
-  const resolvedCount = enquiries.filter((e) => e.status === 'resolved').length;
+  // Filtered credentials (supports global search + calendar date filter)
+  const filteredCredentials = adminList.filter((a) => {
+    if (selectedDate && !matchesSelectedDate(a.createdAt || a.lastLogin, selectedDate)) {
+      return false;
+    }
+    const activeSearch = globalSearch.trim().toLowerCase();
+    return (
+      !activeSearch ||
+      (a.name || '').toLowerCase().includes(activeSearch) ||
+      (a.email || '').toLowerCase().includes(activeSearch) ||
+      (a.role || '').toLowerCase().includes(activeSearch)
+    );
+  });
+
+  // Overview recent enquiries (supports global search + calendar date filter)
+  const filteredOverviewEnquiries = enquiries.filter((e) => {
+    if (selectedDate && !matchesSelectedDate(e.submittedAt || e.createdAt, selectedDate)) {
+      return false;
+    }
+    const activeSearch = globalSearch.trim().toLowerCase();
+    if (!activeSearch) return true;
+    return (
+      (e.fullName || '').toLowerCase().includes(activeSearch) ||
+      (e.email || '').toLowerCase().includes(activeSearch) ||
+      (e.domain || '').toLowerCase().includes(activeSearch) ||
+      (e.message || '').toLowerCase().includes(activeSearch)
+    );
+  });
+
+  const newEnquiriesCount = enquiries.filter((e) => getEnquiryEffectiveStatus(e) === 'new').length;
+  const oldEnquiriesCount = enquiries.filter((e) => getEnquiryEffectiveStatus(e) === 'old').length;
+  const inReviewCount = enquiries.filter((e) => (e.status || '').toLowerCase() === 'in-review').length;
+  const resolvedCount = enquiries.filter((e) => (e.status || '').toLowerCase() === 'resolved').length;
 
   const sourceCounts = {
     all: enquiries.length,
@@ -440,22 +573,60 @@ Autonomous Robotics & Smart Systems
     newsletter: enquiries.filter((e) => (e.sourceTab || '').toLowerCase().includes('newsletter')).length,
   };
 
-  // If not authenticated as admin, immediately redirect back to landing page
-  useEffect(() => {
-    if (!isAdmin) {
-      if (onNavigate) {
-        onNavigate('home');
-      }
-      window.location.replace('/home');
-    }
-  }, [isAdmin, onNavigate]);
+  // If not authenticated as admin or session expired, render Admin Auth Gate
+  if (!currentUser || currentUser.role !== 'admin' || !token || sessionExpired) {
+    return (
+      <div className="admin-auth-gate-wrapper">
+        <div className="admin-auth-gate-card">
+          <div className="admin-auth-gate-icon">
+            <FiShield size={34} color="#0284c7" />
+          </div>
+          <h2 className="admin-auth-gate-title">Robogenesis Command Center</h2>
+          <p className="admin-auth-gate-desc">
+            {sessionExpired
+              ? 'Your administrator session has expired or is unauthorized. Please sign in again with your admin credentials to continue.'
+              : 'Administrative credentials are required to manage blogs, enquiries, and system settings.'}
+          </p>
 
-  if (!isAdmin) {
-    return null;
+          <div className="admin-auth-gate-actions">
+            <button
+              type="button"
+              className="btn-admin-modal-action primary"
+              style={{ width: '100%', padding: '12px 20px', fontSize: '14px', justifyContent: 'center' }}
+              onClick={() => setIsLoginModalOpen(true)}
+            >
+              Sign In as Administrator
+            </button>
+
+            <button
+              type="button"
+              className="btn-admin-modal-action cancel"
+              style={{ width: '100%', padding: '10px 20px', fontSize: '13px', marginTop: '6px', justifyContent: 'center' }}
+              onClick={() => {
+                if (onNavigate) onNavigate('home');
+                else window.location.href = '/home';
+              }}
+            >
+              Return to Website
+            </button>
+          </div>
+        </div>
+
+        <LoginModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          onLoginSuccess={handleLoginSuccess}
+          initialMode="login"
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="admin-dashboard-layout">
+    <div
+      className={`admin-dashboard-layout ${themeMode === 'dark' ? 'theme-dark' : 'theme-light'}`}
+      data-admin-theme={themeMode}
+    >
       {/* Mobile Backdrop Overlay */}
       {mobileSidebarOpen && (
         <div
@@ -522,6 +693,20 @@ Autonomous Robotics & Smart Systems
           </button>
 
           <button
+            className={`admin-nav-item${activeTab === 'blogs' ? ' active' : ''}`}
+            onClick={() => {
+              setActiveTab('blogs');
+              setMobileSidebarOpen(false);
+            }}
+          >
+            <div className="admin-nav-item-left">
+              <span className="admin-nav-icon"><FiFileText size={18} /></span>
+              <span>Blog Management</span>
+            </div>
+            <span className="admin-nav-badge">{blogsCount}</span>
+          </button>
+
+          <button
             className={`admin-nav-item${activeTab === 'users' ? ' active' : ''}`}
             onClick={() => {
               setActiveTab('users');
@@ -566,6 +751,7 @@ Autonomous Robotics & Smart Systems
               fontSize: 'inherit',
             }}
             onClick={() => {
+              setMobileSidebarOpen(false);
               if (onNavigate) {
                 onNavigate('home');
               } else {
@@ -603,39 +789,195 @@ Autonomous Robotics & Smart Systems
         </div>
       </aside>
 
-      {/* 2. MAIN VIEWPORT (No Navbar) */}
+      {/* 2. MAIN VIEWPORT (With Full-Featured Navbar) */}
       <div className="admin-main-viewport">
-        {/* Sleek Mobile Topbar (Appears on <= 900px screens) */}
-        <div className="admin-mobile-topbar">
-          <button
-            type="button"
-            className="admin-mobile-toggle-btn"
-            onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open navigation menu"
-          >
-            <FiMenu size={20} />
-          </button>
-          <div className="admin-mobile-title">
-            <span className="admin-mobile-brand">Robogenesis Admin</span>
-            <span className="admin-mobile-active-tab">
-              {activeTab === 'overview' && 'Overview'}
-              {activeTab === 'enquiries' && 'Client Enquiries'}
-              {activeTab === 'users' && 'Registered Users'}
-              {activeTab === 'credentials' && 'Credentials'}
-            </span>
+        {/* ========================================================= */}
+        {/* ADMIN TOP NAVBAR (Global Search, Calendar Filter, Theme Toggle) */}
+        {/* ========================================================= */}
+        <header className="admin-navbar">
+          {/* Left: Mobile Sidebar Toggle + Breadcrumb + Global Search with Dedicated Search Button */}
+          <div className="admin-nav-left">
+            <button
+              type="button"
+              className="admin-nav-mobile-menu-btn"
+              onClick={() => setMobileSidebarOpen(true)}
+              aria-label="Open sidebar navigation"
+            >
+              <FiMenu size={20} />
+            </button>
+
+            <div className="admin-nav-breadcrumb">
+              <span className="admin-nav-breadcrumb-icon">
+                {activeTab === 'overview' && <FiBarChart2 size={15} />}
+                {activeTab === 'enquiries' && <FiMail size={15} />}
+                {activeTab === 'blogs' && <FiFileText size={15} />}
+                {activeTab === 'users' && <FiUsers size={15} />}
+                {activeTab === 'credentials' && <FiKey size={15} />}
+              </span>
+              <div className="admin-nav-breadcrumb-text">
+                <span className="admin-nav-breadcrumb-sub">Dashboard</span>
+                <span className="admin-nav-breadcrumb-sep">/</span>
+                <span className="admin-nav-breadcrumb-title">
+                  {activeTab === 'overview' && 'Overview'}
+                  {activeTab === 'enquiries' && 'Client Enquiries'}
+                  {activeTab === 'blogs' && 'Blog Management'}
+                  {activeTab === 'users' && 'Registered Users'}
+                  {activeTab === 'credentials' && 'Credentials'}
+                </span>
+              </div>
+            </div>
+
+            {/* Global Search Input with Dedicated Search Button */}
+            <form
+              className="admin-nav-search-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+              }}
+            >
+              <div className="admin-nav-search-wrap">
+                <FiSearch size={14} className="admin-nav-search-icon" />
+                <input
+                  type="text"
+                  className="admin-nav-search-input"
+                  placeholder={
+                    activeTab === 'overview'
+                      ? 'Search inquiries...'
+                      : activeTab === 'enquiries'
+                      ? 'Search name, email, domain...'
+                      : activeTab === 'blogs'
+                      ? 'Search blogs, tags...'
+                      : activeTab === 'users'
+                      ? 'Search user or email...'
+                      : 'Search credentials...'
+                  }
+                  value={globalSearch}
+                  onChange={(e) => setGlobalSearch(e.target.value)}
+                  aria-label="Search records"
+                />
+                {globalSearch && (
+                  <button
+                    type="button"
+                    className="admin-nav-clear-search-btn"
+                    onClick={() => setGlobalSearch('')}
+                    title="Clear search"
+                    aria-label="Clear search"
+                  >
+                    <FiX size={13} />
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="admin-nav-search-btn"
+                title="Search records across this tab"
+              >
+                <FiSearch size={13} />
+                <span className="admin-nav-search-btn-text">Search</span>
+              </button>
+            </form>
           </div>
-          <button
-            type="button"
-            className="admin-mobile-home-btn"
-            onClick={() => (onNavigate ? onNavigate('home') : (window.location.href = '/home'))}
-            title="Return to Landing Page"
-          >
-            <FiGlobe size={18} />
-          </button>
-        </div>
+
+          {/* Right: Calendar Date Filter + Theme Mode Toggle + Website Shortcut */}
+          <div className="admin-nav-right">
+            {/* Calendar Date Picker Filter */}
+            <div
+              className={`admin-nav-calendar-wrap${selectedDate ? ' active' : ''}`}
+              onClick={() => dateInputRef.current?.showPicker?.() || dateInputRef.current?.focus?.()}
+              title="Filter all admin tabs by calendar date"
+            >
+              <FiCalendar size={15} className="admin-nav-calendar-icon" />
+              <span className="admin-nav-calendar-label">
+                {selectedDate
+                  ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })
+                  : 'Filter Date'}
+              </span>
+              <input
+                ref={dateInputRef}
+                type="date"
+                className="admin-nav-date-input"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                aria-label="Select date to filter records across all tabs"
+              />
+              {selectedDate ? (
+                <button
+                  type="button"
+                  className="admin-nav-clear-date-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedDate('');
+                  }}
+                  title="Clear date filter (show all records)"
+                  aria-label="Clear date filter"
+                >
+                  <FiX size={13} />
+                </button>
+              ) : (
+                <span className="admin-nav-calendar-arrow">▾</span>
+              )}
+            </div>
+
+            {/* Theme Mode Toggle (Light / Dark) */}
+            <button
+              type="button"
+              className="admin-nav-action-btn theme-toggle"
+              onClick={toggleThemeMode}
+              title={themeMode === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+              aria-label="Toggle theme mode"
+            >
+              {themeMode === 'dark' ? (
+                <>
+                  <FiSun size={15} style={{ color: '#f59e0b' }} />
+                  <span className="admin-nav-btn-label">Light Mode</span>
+                </>
+              ) : (
+                <>
+                  <FiMoon size={15} style={{ color: '#0284c7' }} />
+                  <span className="admin-nav-btn-label">Dark Mode</span>
+                </>
+              )}
+            </button>
+
+            {/* Website Home Shortcut */}
+            <button
+              type="button"
+              className="admin-nav-action-btn home-link"
+              onClick={() => (onNavigate ? onNavigate('home') : (window.location.href = '/home'))}
+              title="Return to Public Website"
+            >
+              <FiGlobe size={15} />
+              <span className="admin-nav-btn-label">Website</span>
+              <FiExternalLink size={12} style={{ opacity: 0.7 }} />
+            </button>
+          </div>
+        </header>
 
         {/* Page Content Body */}
         <main className="admin-page-body">
+          {/* Active Calendar Date Filter Banner */}
+          {selectedDate && (
+            <div className="admin-active-date-banner">
+              <div className="admin-active-date-banner-content">
+                <FiCalendar size={15} style={{ color: '#0284c7' }} />
+                <span>
+                  Showing records for <strong>{new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</strong> across all tabs
+                </span>
+              </div>
+              <button
+                type="button"
+                className="admin-active-date-clear-btn"
+                onClick={() => setSelectedDate('')}
+                title="Clear date filter"
+              >
+                <FiX size={13} />
+                <span>Clear Date Filter</span>
+              </button>
+            </div>
+          )}
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <div>
@@ -676,13 +1018,11 @@ Autonomous Robotics & Smart Systems
                   </div>
                 </div>
 
-                <div className="admin-stat-card">
-                  <div className="admin-stat-icon purple"><FiShield size={22} /></div>
+                <div className="admin-stat-card" style={{ cursor: 'pointer' }} onClick={() => setActiveTab('blogs')}>
+                  <div className="admin-stat-icon cyan"><FiFileText size={22} /></div>
                   <div>
-                    <div className="admin-stat-label">Admin Security</div>
-                    <div className="admin-stat-number" style={{ fontSize: '20px', color: '#9333ea' }}>
-                      Root Access
-                    </div>
+                    <div className="admin-stat-label">Published Blogs</div>
+                    <div className="admin-stat-number">{blogsCount}</div>
                   </div>
                 </div>
               </div>
@@ -700,32 +1040,55 @@ Autonomous Robotics & Smart Systems
                 </div>
 
                 <div className="admin-table-wrap">
-                  {enquiries.length === 0 ? (
+                  {filteredOverviewEnquiries.length === 0 ? (
                     <div className="admin-empty-state-card">
                       <div className="admin-empty-icon-lg"><FiInbox size={38} /></div>
-                      <p>No client enquiries received yet.</p>
+                      <p>
+                        {selectedDate
+                          ? `No client enquiries found on ${selectedDate}.`
+                          : globalSearch
+                          ? `No enquiries matching "${globalSearch}".`
+                          : 'No client enquiries received yet.'}
+                      </p>
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          className="btn-table-action view"
+                          onClick={() => setSelectedDate('')}
+                          style={{ marginTop: '10px' }}
+                        >
+                          Clear Date Filter
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <table className="admin-table">
                       <thead>
                         <tr>
-                          <th>Client</th>
-                          <th>Email</th>
-                          <th>Origin Tab</th>
-                          <th>Domain</th>
-                          <th>Enquiry Type</th>
-                          <th>Date</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th style={{ minWidth: '120px' }}>Client</th>
+                          <th style={{ minWidth: '140px' }}>Email</th>
+                          <th style={{ minWidth: '85px' }}>Origin Tab</th>
+                          <th style={{ minWidth: '100px' }}>Domain</th>
+                          <th style={{ minWidth: '110px' }}>Enquiry Type</th>
+                          <th style={{ minWidth: '90px' }}>Date</th>
+                          <th style={{ textAlign: 'center', minWidth: '75px' }}>Status</th>
+                          <th style={{ textAlign: 'right', minWidth: '135px' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {enquiries.slice(0, 5).map((enq) => {
+                        {filteredOverviewEnquiries.slice(0, 5).map((enq) => {
                           const badge = getSourceBadgeColor(enq.sourceTab);
                           const BadgeIcon = badge.Icon;
+                          const effectiveStatus = getEnquiryEffectiveStatus(enq);
+                          const cycle = {
+                            new: 'in-review',
+                            old: 'in-review',
+                            'in-review': 'resolved',
+                            resolved: 'new',
+                          };
                           return (
                             <tr key={enq.id}>
-                              <td>
+                              <td data-label="Client">
                                 <div className="admin-client-cell">
                                   <div className="admin-client-avatar">
                                     {(enq.fullName || 'CL').slice(0, 2).toUpperCase()}
@@ -736,18 +1099,19 @@ Autonomous Robotics & Smart Systems
                                   </div>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Email">
                                 <a
                                   href={getGmailComposeUrl(enq)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title="Open in Gmail"
-                                  style={{ color: '#0284c7', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  title={`${enq.email} (Click to compose reply in Gmail)`}
+                                  className="admin-table-email-link"
                                 >
-                                  {enq.email}
+                                  <SiGmail size={13} style={{ color: '#ea4335', flexShrink: 0 }} />
+                                  <span>{enq.email}</span>
                                 </a>
                               </td>
-                              <td>
+                              <td data-label="Origin Tab">
                                 <span
                                   style={{
                                     display: 'inline-flex',
@@ -766,43 +1130,53 @@ Autonomous Robotics & Smart Systems
                                   <BadgeIcon size={12} /> {enq.sourceTab || 'Contact Us'}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="Domain">
                                 <span className="domain-pill">{enq.domain || 'Robotics'}</span>
                               </td>
-                              <td style={{ color: '#475569' }}>{enq.enquiryType}</td>
-                              <td style={{ fontSize: '12.5px', color: '#64748b' }}>
+                              <td data-label="Enquiry Type" style={{ color: 'var(--admin-text-sub)' }}>{enq.enquiryType}</td>
+                              <td data-label="Date" style={{ fontSize: '12.5px', color: 'var(--admin-text-muted)', whiteSpace: 'nowrap' }}>
                                 {new Date(enq.submittedAt || enq.createdAt || Date.now()).toLocaleDateString('en-US', {
                                   month: 'short',
                                   day: 'numeric',
+                                  year: 'numeric',
                                 })}
                               </td>
-                            <td>
-                              <span
-                                className={`status-pill-badge ${enq.status || 'new'}`}
-                                onClick={() => {
-                                  const cycle = {
-                                    new: 'in-review',
-                                    'in-review': 'resolved',
-                                    resolved: 'new',
-                                  };
-                                  handleUpdateStatus(enq.id, cycle[enq.status || 'new']);
-                                }}
-                                title="Click to cycle status"
-                              >
-                                ● {enq.status || 'new'}
-                              </span>
-                            </td>
-                            <td>
-                              <button
-                                className="btn-table-action"
-                                onClick={() => setSelectedEnquiry(enq)}
-                              >
-                                <FiEye size={13} style={{ marginRight: 4 }} /> View
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              <td data-label="Status" style={{ textAlign: 'center' }}>
+                                <span
+                                  className={`status-pill-badge ${effectiveStatus}`}
+                                  onClick={() => handleUpdateStatus(enq.id, cycle[effectiveStatus] || 'in-review')}
+                                  title={`Click to cycle status: ${effectiveStatus} → ${cycle[effectiveStatus]}`}
+                                >
+                                  ● {effectiveStatus}
+                                </span>
+                              </td>
+                              <td data-label="Actions" style={{ textAlign: 'right' }}>
+                                <div className="admin-row-actions" style={{ justifyContent: 'flex-end' }}>
+                                  <button
+                                    type="button"
+                                    className="btn-table-action view"
+                                    onClick={() => setSelectedEnquiry(enq)}
+                                    title="View enquiry details"
+                                    aria-label="View enquiry"
+                                  >
+                                    <FiEye size={13} />
+                                    <span>View</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-table-action danger"
+                                    onClick={() => handleDeleteEnquiry(enq.id)}
+                                    title="Delete enquiry"
+                                    aria-label="Delete enquiry"
+                                  >
+                                    <FiTrash2 size={13} />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   )}
@@ -824,107 +1198,6 @@ Autonomous Robotics & Smart Systems
               </div>
 
               <div className="admin-panel-card">
-                <div className="admin-panel-header admin-filter-header-block">
-                  {/* Row 1: Origin Tab Filters */}
-                  <div className="admin-filter-pills-row">
-                    <span className="admin-filter-group-label">
-                      Origin Tab:
-                    </span>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'all' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('all')}
-                    >
-                      <FiGrid size={13} style={{ marginRight: 5 }} /> All Tabs ({enquiries.length})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'contact' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('contact')}
-                    >
-                      <FiMessageSquare size={13} style={{ marginRight: 5 }} /> Contact Us ({sourceCounts.contact})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'product' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('product')}
-                    >
-                      <FiPackage size={13} style={{ marginRight: 5 }} /> Products ({sourceCounts.products})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'domain' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('domain')}
-                    >
-                      <FiCpu size={13} style={{ marginRight: 5 }} /> Domains ({sourceCounts.domains})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'web' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('web')}
-                    >
-                      <FiCode size={13} style={{ marginRight: 5 }} /> Web Dev ({sourceCounts.webDev})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'about' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('about')}
-                    >
-                      <FiBookOpen size={13} style={{ marginRight: 5 }} /> About ({sourceCounts.about})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'home' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('home')}
-                    >
-                      <FiHome size={13} style={{ marginRight: 5 }} /> Home ({sourceCounts.home})
-                    </button>
-                    <button
-                      className={`btn-table-action${sourceFilter === 'newsletter' ? ' primary' : ''}`}
-                      onClick={() => setSourceFilter('newsletter')}
-                    >
-                      <FiSend size={13} style={{ marginRight: 5 }} /> Newsletter ({sourceCounts.newsletter})
-                    </button>
-                  </div>
-
-                  {/* Row 2: Status Pills Filter & Search Input */}
-                  <div className="admin-filter-status-row">
-                    <div className="admin-status-pills">
-                      <span className="admin-filter-group-label">
-                        Status:
-                      </span>
-                      <button
-                        className={`btn-table-action${statusFilter === 'all' ? ' primary' : ''}`}
-                        onClick={() => setStatusFilter('all')}
-                      >
-                        All ({enquiries.length})
-                      </button>
-                      <button
-                        className={`btn-table-action${statusFilter === 'new' ? ' primary' : ''}`}
-                        onClick={() => setStatusFilter('new')}
-                      >
-                        New ({newEnquiriesCount})
-                      </button>
-                      <button
-                        className={`btn-table-action${statusFilter === 'in-review' ? ' primary' : ''}`}
-                        onClick={() => setStatusFilter('in-review')}
-                      >
-                        In Review ({inReviewCount})
-                      </button>
-                      <button
-                        className={`btn-table-action${statusFilter === 'resolved' ? ' primary' : ''}`}
-                        onClick={() => setStatusFilter('resolved')}
-                      >
-                        Resolved ({resolvedCount})
-                      </button>
-                    </div>
-
-                    {/* Search Input */}
-                    <div className="admin-search-box admin-search-box-responsive">
-                      <span className="admin-search-icon"><FiSearch size={15} /></span>
-                      <input
-                        type="text"
-                        placeholder="Search client, email, tab, domain..."
-                        value={enquirySearch}
-                        onChange={(e) => setEnquirySearch(e.target.value)}
-                        className="admin-search-input"
-                      />
-                    </div>
-                  </div>
-                </div>
 
                 <div className="admin-table-wrap">
                   {isLoading ? (
@@ -935,29 +1208,50 @@ Autonomous Robotics & Smart Systems
                   ) : filteredEnquiries.length === 0 ? (
                     <div className="admin-empty-state-card">
                       <div className="admin-empty-icon-lg"><FiInbox size={38} /></div>
-                      <p>No enquiries found matching your search or filters.</p>
+                      <p>
+                        {selectedDate
+                          ? `No enquiries found for ${selectedDate}.`
+                          : 'No enquiries found matching your search or filters.'}
+                      </p>
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          className="btn-table-action view"
+                          onClick={() => setSelectedDate('')}
+                          style={{ marginTop: '10px' }}
+                        >
+                          Clear Date Filter
+                        </button>
+                      )}
                     </div>
                   ) : (
-                    <table className="admin-table">
+                    <table className="admin-table admin-enquiries-table">
                       <thead>
                         <tr>
-                          <th>Client Name</th>
-                          <th>Contact Email</th>
-                          <th>Origin Tab</th>
-                          <th>Domain &amp; Enquiry</th>
-                          <th>Message Preview</th>
-                          <th>Date</th>
-                          <th>Status</th>
-                          <th>Actions</th>
+                          <th style={{ minWidth: '125px' }}>Client Name</th>
+                          <th style={{ minWidth: '145px' }}>Contact Email</th>
+                          <th style={{ minWidth: '85px' }}>Origin Tab</th>
+                          <th style={{ minWidth: '120px' }}>Domain &amp; Enquiry</th>
+                          <th style={{ minWidth: '125px' }}>Message Preview</th>
+                          <th style={{ minWidth: '90px' }}>Date</th>
+                          <th style={{ textAlign: 'center', minWidth: '75px' }}>Status</th>
+                          <th style={{ textAlign: 'right', minWidth: '135px' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredEnquiries.map((enq) => {
                           const badge = getSourceBadgeColor(enq.sourceTab);
                           const BadgeIcon = badge.Icon;
+                          const effectiveStatus = getEnquiryEffectiveStatus(enq);
+                          const cycle = {
+                            new: 'in-review',
+                            old: 'in-review',
+                            'in-review': 'resolved',
+                            resolved: 'new',
+                          };
                           return (
                             <tr key={enq.id}>
-                              <td>
+                              <td data-label="Client Name">
                                 <div className="admin-client-cell">
                                   <div className="admin-client-avatar">
                                     {(enq.fullName || 'CL').slice(0, 2).toUpperCase()}
@@ -968,26 +1262,27 @@ Autonomous Robotics & Smart Systems
                                   </div>
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Contact Email">
                                 <a
                                   href={getGmailComposeUrl(enq)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title="Open in Gmail"
-                                  style={{ color: '#0284c7', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  title={`${enq.email} (Click to compose reply in Gmail)`}
+                                  className="admin-table-email-link"
                                 >
-                                  {enq.email}
+                                  <SiGmail size={13} style={{ color: '#ea4335', flexShrink: 0 }} />
+                                  <span>{enq.email}</span>
                                 </a>
                               </td>
-                              <td>
+                              <td data-label="Origin Tab">
                                 <span
                                   style={{
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '5px',
-                                    padding: '3px 10px',
+                                    padding: '2.5px 8px',
                                     borderRadius: '999px',
-                                    fontSize: '11.5px',
+                                    fontSize: '11px',
                                     fontWeight: 700,
                                     color: badge.color,
                                     background: badge.bg,
@@ -998,64 +1293,67 @@ Autonomous Robotics & Smart Systems
                                   <BadgeIcon size={12} /> {enq.sourceTab || 'Contact Us'}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="Domain & Enquiry">
                                 <span className="domain-pill">{enq.domain}</span>
-                                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '3px' }}>
+                                <div style={{ fontSize: '12px', color: 'var(--admin-text-muted)', marginTop: '3px', fontWeight: 500 }}>
                                   {enq.enquiryType}
                                 </div>
                               </td>
-                              <td>
+                              <td data-label="Message Preview">
                                 <div
-                                  style={{
-                                    maxWidth: '220px',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                    color: '#334155',
-                                  }}
+                                  className="admin-table-message-preview"
+                                  title={enq.message}
                                 >
                                   {enq.message}
                                 </div>
                               </td>
-                              <td style={{ fontSize: '12.5px', color: '#64748b' }}>
-                                {new Date(enq.submittedAt || enq.createdAt || Date.now()).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
+                              <td data-label="Date">
+                                <div className="admin-table-date-cell">
+                                  <div className="admin-date-primary">
+                                    {new Date(enq.submittedAt || enq.createdAt || Date.now()).toLocaleDateString('en-US', {
+                                      month: 'short',
+                                      day: 'numeric',
+                                      year: 'numeric',
+                                    })}
+                                  </div>
+                                  <div className="admin-date-secondary">
+                                    {new Date(enq.submittedAt || enq.createdAt || Date.now()).toLocaleTimeString('en-US', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </div>
+                                </div>
                               </td>
-                              <td>
+                              <td data-label="Status" style={{ textAlign: 'center' }}>
                                 <span
-                                  className={`status-pill-badge ${enq.status || 'new'}`}
-                                  onClick={() => {
-                                    const cycle = {
-                                      new: 'in-review',
-                                      'in-review': 'resolved',
-                                      resolved: 'new',
-                                    };
-                                    handleUpdateStatus(enq.id, cycle[enq.status || 'new']);
-                                  }}
-                                  title="Click to cycle status: New → In Review → Resolved"
+                                  className={`status-pill-badge ${effectiveStatus}`}
+                                  onClick={() => handleUpdateStatus(enq.id, cycle[effectiveStatus] || 'in-review')}
+                                  title={`Click to cycle status: ${effectiveStatus} → ${cycle[effectiveStatus]}`}
                                 >
-                                  ● {enq.status || 'new'}
+                                  ● {effectiveStatus}
                                 </span>
                               </td>
-                              <td>
-                                <div className="admin-row-actions">
+                              <td data-label="Actions" style={{ textAlign: 'right' }}>
+                                <div className="admin-row-actions" style={{ justifyContent: 'flex-end' }}>
                                   <button
-                                    className="btn-table-action"
+                                    type="button"
+                                    className="btn-table-action view"
                                     onClick={() => setSelectedEnquiry(enq)}
-                                    title="View full enquiry"
+                                    title="View full enquiry details"
+                                    aria-label="View enquiry"
                                   >
-                                    <FiEye size={13} style={{ marginRight: 4 }} /> View
+                                    <FiEye size={13} />
+                                    <span>View</span>
                                   </button>
                                   <button
+                                    type="button"
                                     className="btn-table-action danger"
                                     onClick={() => handleDeleteEnquiry(enq.id)}
                                     title="Delete enquiry"
+                                    aria-label="Delete enquiry"
                                   >
                                     <FiTrash2 size={13} />
+                                    <span>Delete</span>
                                   </button>
                                 </div>
                               </td>
@@ -1106,19 +1404,33 @@ Autonomous Robotics & Smart Systems
                   ) : filteredUsers.length === 0 ? (
                     <div className="admin-empty-state-card">
                       <div className="admin-empty-icon-lg"><FiUsers size={38} /></div>
-                      <p>No registered users found.</p>
+                      <p>
+                        {selectedDate
+                          ? `No registered users found for ${selectedDate}.`
+                          : 'No registered users found.'}
+                      </p>
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          className="btn-table-action view"
+                          onClick={() => setSelectedDate('')}
+                          style={{ marginTop: '10px' }}
+                        >
+                          Clear Date Filter
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <table className="admin-table">
                       <thead>
                         <tr>
-                          <th>Engineer</th>
-                          <th>Email Address</th>
-                          <th>Role</th>
-                          <th>Access Level</th>
-                          <th>Registered Date</th>
-                          <th>Last Session</th>
-                          <th style={{ textAlign: 'right' }}>Actions</th>
+                          <th style={{ minWidth: '120px' }}>Engineer</th>
+                          <th style={{ minWidth: '145px' }}>Email Address</th>
+                          <th style={{ minWidth: '85px' }}>Role</th>
+                          <th style={{ minWidth: '85px' }}>Access Level</th>
+                          <th style={{ minWidth: '95px' }}>Registered Date</th>
+                          <th style={{ minWidth: '95px' }}>Last Session</th>
+                          <th style={{ textAlign: 'right', minWidth: '110px' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1131,7 +1443,7 @@ Autonomous Robotics & Smart Systems
                                 currentUser.email.toLowerCase() === u.email.toLowerCase()));
                           return (
                             <tr key={u.id}>
-                              <td>
+                              <td data-label="Engineer">
                                 <div className="admin-client-cell">
                                   <div className="admin-client-avatar">
                                     {(u.name || 'US').slice(0, 2).toUpperCase()}
@@ -1139,25 +1451,25 @@ Autonomous Robotics & Smart Systems
                                   <div className="admin-client-name">{u.name}</div>
                                 </div>
                               </td>
-                              <td>{u.email}</td>
-                              <td>
+                              <td data-label="Email Address">{u.email}</td>
+                              <td data-label="Role">
                                 <span className="domain-pill" style={{ textTransform: 'capitalize' }}>
                                   {u.role}
                                 </span>
                               </td>
-                              <td>
+                              <td data-label="Access Level">
                                 <span className="status-pill-badge resolved">
                                   {u.labAccess || 'Level 3 Pro'}
                                 </span>
                               </td>
-                              <td style={{ fontSize: '12.5px', color: '#64748b' }}>
+                              <td data-label="Registered Date" style={{ fontSize: '12.5px', color: 'var(--admin-text-muted)' }}>
                                 {new Date(u.createdAt).toLocaleDateString('en-US', {
                                   year: 'numeric',
                                   month: 'short',
                                   day: 'numeric',
                                 })}
                               </td>
-                              <td style={{ fontSize: '12.5px', color: '#64748b' }}>
+                              <td data-label="Last Session" style={{ fontSize: '12.5px', color: 'var(--admin-text-muted)' }}>
                                 {u.lastLogin
                                   ? new Date(u.lastLogin).toLocaleDateString('en-US', {
                                       month: 'short',
@@ -1167,7 +1479,7 @@ Autonomous Robotics & Smart Systems
                                     })
                                   : 'First Session'}
                               </td>
-                              <td style={{ textAlign: 'right' }}>
+                              <td data-label="Actions" style={{ textAlign: 'right' }}>
                                 <button
                                   type="button"
                                   className={`btn-table-action danger${isCurrentAdmin ? ' disabled' : ''}`}
@@ -1229,7 +1541,7 @@ Autonomous Robotics & Smart Systems
                         </>
                       )}
                     </h4>
-                    <p style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '16px', marginTop: '-6px' }}>
+                    <p style={{ fontSize: '12.5px', color: 'var(--admin-text-muted)', marginBottom: '16px', marginTop: '-6px' }}>
                       {editingAdminId
                         ? 'Update administrator account information or assign a new password.'
                         : 'Register a new administrative account with dashboard privileges.'}
@@ -1242,10 +1554,16 @@ Autonomous Robotics & Smart Systems
                           borderRadius: '8px',
                           marginBottom: '16px',
                           fontSize: '13px',
-                          background: credMsg.type === 'success' ? '#f0fdf4' : '#fef2f2',
-                          color: credMsg.type === 'success' ? '#15803d' : '#b91c1c',
+                          background: credMsg.type === 'success'
+                            ? themeMode === 'dark' ? 'rgba(34, 197, 94, 0.15)' : '#f0fdf4'
+                            : themeMode === 'dark' ? 'rgba(239, 68, 68, 0.15)' : '#fef2f2',
+                          color: credMsg.type === 'success'
+                            ? themeMode === 'dark' ? '#4ade80' : '#15803d'
+                            : themeMode === 'dark' ? '#f87171' : '#b91c1c',
                           border: `1px solid ${
-                            credMsg.type === 'success' ? '#bbf7d0' : '#fecaca'
+                            credMsg.type === 'success'
+                              ? themeMode === 'dark' ? 'rgba(34, 197, 94, 0.3)' : '#bbf7d0'
+                              : themeMode === 'dark' ? 'rgba(239, 68, 68, 0.3)' : '#fecaca'
                           }`,
                         }}
                       >
@@ -1328,7 +1646,7 @@ Autonomous Robotics & Smart Systems
                   {/* Right Side: Admin Credentials Table */}
                   <div
                     className="admin-cred-box"
-                    style={{ background: '#ffffff', padding: '0', overflow: 'hidden' }}
+                    style={{ background: 'var(--admin-card-bg)', padding: '0', overflow: 'hidden' }}
                   >
                     <div
                       style={{
@@ -1343,7 +1661,7 @@ Autonomous Robotics & Smart Systems
                         <h4 style={{ margin: 0, fontSize: '15px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <FiKey size={16} /> Admin Credentials Directory
                         </h4>
-                        <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#64748b' }}>
+                        <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--admin-text-muted)' }}>
                           Total registered admin credentials: <strong>{adminList.length}</strong>
                         </p>
                       </div>
@@ -1360,31 +1678,30 @@ Autonomous Robotics & Smart Systems
                           </tr>
                         </thead>
                         <tbody>
-                          {adminList.length === 0 ? (
+                          {filteredCredentials.length === 0 ? (
                             <tr>
                               <td
                                 colSpan={4}
                                 style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}
                               >
-                                No admin credentials found.
+                                {selectedDate
+                                  ? `No admin credentials found for ${selectedDate}.`
+                                  : 'No admin credentials found.'}
                               </td>
                             </tr>
                           ) : (
-                            adminList.map((adm) => (
+                            filteredCredentials.map((adm) => (
                               <tr key={adm.id}>
-                                <td>
+                                <td data-label="Admin">
                                   <div className="admin-client-cell">
-                                    <div
-                                      className="admin-client-avatar"
-                                      style={{ background: '#e0f2fe', color: '#0284c7' }}
-                                    >
+                                    <div className="admin-client-avatar">
                                       {(adm.name || 'AD').slice(0, 2).toUpperCase()}
                                     </div>
                                     <div className="admin-client-name">{adm.name}</div>
                                   </div>
                                 </td>
-                                <td style={{ color: '#334155' }}>{adm.email}</td>
-                                <td>
+                                <td data-label="Email Address" style={{ color: 'var(--admin-text-main)' }}>{adm.email}</td>
+                                <td data-label="Password">
                                   <div className="admin-password-cell">
                                     <span className="admin-password-code">
                                       {hiddenPasswords[adm.id]
@@ -1406,7 +1723,7 @@ Autonomous Robotics & Smart Systems
                                     </button>
                                   </div>
                                 </td>
-                                <td style={{ textAlign: 'right' }}>
+                                <td data-label="Actions" style={{ textAlign: 'right' }}>
                                   <div
                                     className="admin-row-actions"
                                     style={{ justifyContent: 'flex-end', gap: '6px' }}
@@ -1443,6 +1760,19 @@ Autonomous Robotics & Smart Systems
             </div>
           )}
 
+          {/* TAB 5: BLOG & MEDIA MANAGEMENT */}
+          {activeTab === 'blogs' && (
+            <AdminBlogManagement
+              API_BASE={API_BASE}
+              token={token}
+              onNavigate={onNavigate}
+              onBlogsUpdated={(count) => setBlogsCount(count)}
+              onSessionExpired={() => setIsLoginModalOpen(true)}
+              selectedDate={selectedDate}
+              globalSearch={globalSearch}
+            />
+          )}
+
         </main>
       </div>
 
@@ -1452,10 +1782,10 @@ Autonomous Robotics & Smart Systems
           <div className="admin-modal-card-white" onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-head">
               <div>
-                <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a', fontWeight: 800 }}>
+                <h3 style={{ margin: 0, fontSize: '18px', color: 'var(--admin-text-main)', fontWeight: 800 }}>
                   {selectedEnquiry.fullName}
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#64748b' }}>
+                <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--admin-text-muted)' }}>
                   Enquiry ID: <code>{selectedEnquiry.id}</code>
                 </p>
               </div>
@@ -1526,79 +1856,100 @@ Autonomous Robotics & Smart Systems
               <div className="admin-cred-item">
                 <span className="admin-cred-label">Status:</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className={`status-pill-badge ${selectedEnquiry.status || 'new'}`}>
-                    ● {selectedEnquiry.status || 'new'}
-                  </span>
-                  <div style={{ display: 'inline-flex', gap: '4px' }}>
+                  {(() => {
+                    const effectiveStatus = getEnquiryEffectiveStatus(selectedEnquiry);
+                    return (
+                      <span className={`status-pill-badge ${effectiveStatus}`}>
+                        ● {effectiveStatus}
+                      </span>
+                    );
+                  })()}
+                  <div style={{ display: 'inline-flex', gap: '4px', flexWrap: 'wrap' }}>
                     {[
-                      { key: 'new', label: 'New' },
+                      { key: 'new', label: 'New (< 7d)' },
+                      { key: 'old', label: 'Old (> 7d)' },
                       { key: 'in-review', label: 'In Review' },
                       { key: 'resolved', label: 'Resolved' },
-                    ].map((st) => (
-                      <button
-                        key={st.key}
-                        type="button"
-                        onClick={() => handleUpdateStatus(selectedEnquiry.id, st.key)}
-                        style={{
-                          padding: '2px 8px',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          borderRadius: '4px',
-                          border:
-                            (selectedEnquiry.status || 'new') === st.key
-                              ? '1px solid #0284c7'
-                              : '1px solid #cbd5e1',
-                          background:
-                            (selectedEnquiry.status || 'new') === st.key ? '#e0f2fe' : '#ffffff',
-                          color:
-                            (selectedEnquiry.status || 'new') === st.key ? '#0369a1' : '#64748b',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {st.label}
-                      </button>
-                    ))}
+                    ].map((st) => {
+                      const effectiveStatus = getEnquiryEffectiveStatus(selectedEnquiry);
+                      const isCurrent = effectiveStatus === st.key;
+                      return (
+                        <button
+                          key={st.key}
+                          type="button"
+                          onClick={() => handleUpdateStatus(selectedEnquiry.id, st.key)}
+                          style={{
+                            padding: '3px 8px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            borderRadius: '4px',
+                            border: isCurrent
+                              ? (themeMode === 'dark' ? '1px solid rgba(56, 189, 248, 0.4)' : '1px solid #0284c7')
+                              : (themeMode === 'dark' ? '1px solid #1f293d' : '1px solid #cbd5e1'),
+                            background: isCurrent
+                              ? (themeMode === 'dark' ? 'rgba(56, 189, 248, 0.2)' : '#e0f2fe')
+                              : (themeMode === 'dark' ? '#162032' : '#ffffff'),
+                            color: isCurrent
+                              ? (themeMode === 'dark' ? '#38bdf8' : '#0369a1')
+                              : (themeMode === 'dark' ? '#94a3b8' : '#64748b'),
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {st.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
             </div>
 
             <div style={{ marginTop: '16px' }}>
-              <strong style={{ fontSize: '13px', color: '#475569' }}>Client Message:</strong>
+              <strong style={{ fontSize: '13px', color: 'var(--admin-text-sub)' }}>Client Message:</strong>
               <div className="admin-message-quote">
                 {selectedEnquiry.message}
               </div>
             </div>
 
             <div className="admin-modal-actions">
-              <a
-                href={getGmailComposeUrl(selectedEnquiry)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-admin-submit-action"
-                title="Compose and send reply using Gmail in a new tab"
-                style={{
-                  textDecoration: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '7px',
-                  width: 'auto',
-                  padding: '10px 18px',
-                }}
-              >
-                <SiGmail size={15} /> Reply via Email
-              </a>
               <button
-                className="btn-table-action"
-                onClick={() => setSelectedEnquiry(null)}
+                type="button"
+                className="btn-table-action danger"
+                onClick={() => handleDeleteEnquiry(selectedEnquiry.id)}
+                title="Delete this enquiry"
               >
-                Close
+                <FiTrash2 size={14} /> Delete Enquiry
               </button>
+
+              <div className="admin-modal-actions-right">
+                <a
+                  href={getGmailComposeUrl(selectedEnquiry)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-admin-submit-action"
+                  title="Compose and send reply using Gmail in a new tab"
+                >
+                  <SiGmail size={15} /> Reply via Email
+                </a>
+                <button
+                  type="button"
+                  className="btn-table-action"
+                  onClick={() => setSelectedEnquiry(null)}
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+      {/* Administrator Authentication Modal */}
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        onLoginSuccess={handleLoginSuccess}
+        initialMode="login"
+      />
     </div>
   );
 }

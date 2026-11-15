@@ -10,6 +10,7 @@ const FOOTER_COLS = [
     links: [
       { label: 'Home', page: 'home' },
       { label: 'About Us', page: 'about' },
+      { label: 'Blogs & Articles', page: 'blogs' },
       { label: 'Domains', page: 'domains' },
       { label: 'Products', page: 'products' },
       { label: 'Web Development', page: 'web-development' },

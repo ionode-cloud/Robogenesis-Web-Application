@@ -7,6 +7,7 @@ import { isDbConnected } from '../config/db.js';
 import { EnquiryModel } from '../models/Enquiry.js';
 import { UserModel } from '../models/User.js';
 import { AdminModel } from '../models/Admin.js';
+import { BlogModel } from '../models/Blog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,7 @@ if (!fs.existsSync(DATA_DIR)) {
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const ENQUIRIES_FILE = path.join(DATA_DIR, 'enquiries.json');
 const ADMIN_FILE = path.join(DATA_DIR, 'admin.json');
+const BLOGS_FILE = path.join(DATA_DIR, 'blogs.json');
 
 function readJsonFile(filePath, defaultData = []) {
   try {
@@ -138,10 +140,51 @@ export async function syncStorageWithDatabase() {
       }
     }
 
+    // 4. Sync Blogs
+    const mongoBlogs = await BlogModel.find({}).sort({ createdAt: -1 }).lean();
+    let localBlogs = readJsonFile(BLOGS_FILE, []);
+    if (mongoBlogs && mongoBlogs.length > 0) {
+      const mappedBlogs = mongoBlogs.map((b) => ({
+        id: b.id || b._id.toString(),
+        title: b.title,
+        slug: b.slug,
+        description: b.description || '',
+        content: b.content || '',
+        imageUrl: b.imageUrl || '',
+        videoUrl: b.videoUrl || '',
+        published: b.published !== false,
+        author: b.author || 'Robogenesis Team',
+        category: b.category || 'Robotics & AI',
+        readTime: b.readTime || '3 min read',
+        tags: b.tags || [],
+        createdAt: b.createdAt ? new Date(b.createdAt).toISOString() : new Date().toISOString(),
+        updatedAt: b.updatedAt ? new Date(b.updatedAt).toISOString() : new Date().toISOString(),
+      }));
+      writeJsonFile(BLOGS_FILE, mappedBlogs);
+    } else if (localBlogs && localBlogs.length > 0) {
+      for (const b of localBlogs) {
+        await BlogModel.updateOne(
+          { id: b.id },
+          { $set: b },
+          { upsert: true }
+        );
+      }
+    }
+
     console.log('[Storage] Bidirectional synchronization with MongoDB complete.');
   } catch (err) {
     console.warn('[Storage] Sync with MongoDB error:', err.message);
   }
+}
+
+// Initialize Blog Storage if not set
+export function initBlogStorage() {
+  const blogs = readJsonFile(BLOGS_FILE, []);
+  if (!Array.isArray(blogs)) {
+    writeJsonFile(BLOGS_FILE, []);
+    return [];
+  }
+  return blogs;
 }
 
 // Initialize Admin Credentials if not set
@@ -442,24 +485,34 @@ export const Storage = {
   // Enquiries Operations
   getEnquiries() {
     const list = readJsonFile(ENQUIRIES_FILE, []);
-    return list.map((e) => ({
-      ...e,
-      fullName: e.fullName || e.name || 'Anonymous Client',
-      sourceTab: e.sourceTab || 'Contact Us',
-      status: e.status || 'new',
-      submittedAt: e.submittedAt || e.createdAt || new Date().toISOString(),
-      createdAt: e.createdAt || e.submittedAt || new Date().toISOString(),
-    }));
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    return list.map((e) => {
+      let status = (e.status || 'new').toLowerCase().trim();
+      // For pending enquiries, automatically show 'new' for the first 7 days, then 'old'
+      if (status !== 'in-review' && status !== 'resolved') {
+        const submittedTime = new Date(e.submittedAt || e.createdAt || now).getTime();
+        status = !isNaN(submittedTime) && (now - submittedTime) <= SEVEN_DAYS_MS ? 'new' : 'old';
+      }
+      return {
+        ...e,
+        fullName: e.fullName || e.name || 'Anonymous Client',
+        sourceTab: e.sourceTab || 'Contact Us',
+        status,
+        submittedAt: e.submittedAt || e.createdAt || new Date().toISOString(),
+        createdAt: e.createdAt || e.submittedAt || new Date().toISOString(),
+      };
+    });
   },
 
   addEnquiry(enquiryData) {
-    const enquiries = this.getEnquiries();
+    const enquiries = readJsonFile(ENQUIRIES_FILE, []);
     const newEnquiry = {
       id: 'enq_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
       ...enquiryData,
       fullName: enquiryData.fullName || enquiryData.name || 'Anonymous Client',
       sourceTab: enquiryData.sourceTab || 'Contact Us',
-      status: 'new', // 'new' | 'in-review' | 'resolved'
+      status: 'new', // starts as 'new' for 7 days
       submittedAt: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     };
@@ -477,7 +530,7 @@ export const Storage = {
   },
 
   updateEnquiryStatus(id, status) {
-    const enquiries = this.getEnquiries();
+    const enquiries = readJsonFile(ENQUIRIES_FILE, []);
     const index = enquiries.findIndex((e) => e.id === id);
     if (index !== -1) {
       enquiries[index].status = status;
@@ -507,5 +560,148 @@ export const Storage = {
     }
 
     return filtered.length !== enquiries.length;
+  },
+
+  // Blogs Operations
+  getBlogs({ publishedOnly = false } = {}) {
+    let blogs = readJsonFile(BLOGS_FILE, []);
+    if (!Array.isArray(blogs)) {
+      blogs = [];
+    }
+    if (publishedOnly) {
+      return blogs.filter((b) => b.published !== false);
+    }
+    return blogs;
+  },
+
+  findBlogById(id) {
+    if (!id) return null;
+    const blogs = this.getBlogs();
+    return blogs.find((b) => b.id === id || b.slug === id) || null;
+  },
+
+  createBlog(blogData) {
+    const blogs = this.getBlogs();
+    const title = (blogData.title || '').trim();
+    const slug =
+      (blogData.slug && blogData.slug.trim()) ||
+      title
+        .toLowerCase()
+        .replace(/[^\w\s-]/g, '')
+        .replace(/[\s_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') ||
+      `blog-${Date.now()}`;
+
+    const newBlog = {
+      id: 'blg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      title,
+      slug,
+      description: (blogData.description || '').trim(),
+      content: (blogData.content || '').trim(),
+      imageUrl: blogData.imageUrl || '',
+      videoUrl: blogData.videoUrl || '',
+      published: blogData.published !== undefined ? Boolean(blogData.published) : true,
+      author: (blogData.author || 'Robogenesis Team').trim(),
+      category: (blogData.category || 'Robotics & AI').trim(),
+      readTime: (blogData.readTime || '3 min read').trim(),
+      tags: Array.isArray(blogData.tags) ? blogData.tags : [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    blogs.unshift(newBlog); // newest first
+    writeJsonFile(BLOGS_FILE, blogs);
+
+    if (isDbConnected()) {
+      BlogModel.create(newBlog).catch((e) =>
+        console.error('[Storage.createBlog] MongoDB write error:', e.message)
+      );
+    }
+
+    return newBlog;
+  },
+
+  updateBlog(id, updates) {
+    const blogs = this.getBlogs();
+    const index = blogs.findIndex((b) => b.id === id);
+    if (index === -1) {
+      throw new Error('Blog post not found.');
+    }
+
+    const current = blogs[index];
+    if (updates.title !== undefined) {
+      current.title = updates.title.trim();
+      if (!updates.slug) {
+        current.slug = current.title
+          .toLowerCase()
+          .replace(/[^\w\s-]/g, '')
+          .replace(/[\s_-]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+      }
+    }
+    if (updates.slug !== undefined) current.slug = updates.slug.trim();
+    if (updates.description !== undefined) current.description = updates.description.trim();
+    if (updates.content !== undefined) current.content = updates.content.trim();
+    if (updates.imageUrl !== undefined) current.imageUrl = updates.imageUrl;
+    if (updates.videoUrl !== undefined) current.videoUrl = updates.videoUrl;
+    if (updates.published !== undefined) current.published = Boolean(updates.published);
+    if (updates.author !== undefined) current.author = updates.author.trim();
+    if (updates.category !== undefined) current.category = updates.category.trim();
+    if (updates.readTime !== undefined) current.readTime = updates.readTime.trim();
+    if (updates.tags !== undefined) current.tags = Array.isArray(updates.tags) ? updates.tags : [];
+    current.updatedAt = new Date().toISOString();
+
+    blogs[index] = current;
+    writeJsonFile(BLOGS_FILE, blogs);
+
+    if (isDbConnected()) {
+      BlogModel.updateOne({ id }, { $set: current }).catch((e) =>
+        console.error('[Storage.updateBlog] MongoDB update error:', e.message)
+      );
+    }
+
+    return current;
+  },
+
+  togglePublishBlog(id) {
+    const blogs = this.getBlogs();
+    const index = blogs.findIndex((b) => b.id === id);
+    if (index === -1) {
+      throw new Error('Blog post not found.');
+    }
+
+    blogs[index].published = !blogs[index].published;
+    blogs[index].updatedAt = new Date().toISOString();
+    writeJsonFile(BLOGS_FILE, blogs);
+
+    if (isDbConnected()) {
+      BlogModel.updateOne(
+        { id },
+        { $set: { published: blogs[index].published, updatedAt: new Date() } }
+      ).catch((e) =>
+        console.error('[Storage.togglePublishBlog] MongoDB update error:', e.message)
+      );
+    }
+
+    return blogs[index];
+  },
+
+  deleteBlog(id) {
+    const blogs = this.getBlogs();
+    const index = blogs.findIndex((b) => b.id === id);
+    if (index === -1) {
+      return null;
+    }
+
+    const [deleted] = blogs.splice(index, 1);
+    writeJsonFile(BLOGS_FILE, blogs);
+
+    if (isDbConnected()) {
+      BlogModel.deleteOne({ id }).catch((e) =>
+        console.error('[Storage.deleteBlog] MongoDB error:', e.message)
+      );
+    }
+
+    return deleted || true;
   },
 };

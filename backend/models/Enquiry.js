@@ -74,7 +74,7 @@ const enquirySchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['new', 'in-review', 'resolved'],
+      enum: ['new', 'old', 'in-review', 'resolved'],
       default: 'new',
       index: true,
     },

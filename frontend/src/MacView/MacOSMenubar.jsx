@@ -3,6 +3,7 @@ import bulbLogoImg from '../assets/bulb-icon.png';
 import {
   HomeIcon,
   AboutIcon,
+  BlogIcon,
   DomainsIcon,
   ProductsIcon,
   MessagesIcon,
@@ -70,6 +71,10 @@ export default function MacOSMenubar({
             <div className="os-mb-dd-item" onClick={() => handleAction(() => onOpenWin('win-section-home'))}>
               <span className="dd-icon"><HomeIcon style={{ width: '16px', height: '16px' }} /></span>
               <span>Home Section</span>
+            </div>
+            <div className="os-mb-dd-item" onClick={() => handleAction(() => onOpenWin('win-section-blogs'))}>
+              <span className="dd-icon"><BlogIcon style={{ width: '16px', height: '16px' }} /></span>
+              <span>Blogs &amp; Articles</span>
             </div>
             <div className="os-mb-dd-item" onClick={() => handleAction(() => onOpenWin('win-section-domains'))}>
               <span className="dd-icon"><DomainsIcon style={{ width: '16px', height: '16px' }} /></span>

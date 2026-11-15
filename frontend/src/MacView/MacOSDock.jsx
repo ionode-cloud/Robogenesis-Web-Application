@@ -1,6 +1,7 @@
 import {
   HomeIcon,
   AboutIcon,
+  BlogIcon,
   TerminalIcon,
   DomainsIcon,
   MessagesIcon,
@@ -64,6 +65,18 @@ export default function MacOSDock({
         <AboutIcon />
         <span className="os-dock-tooltip">
           {minimizedWindows.has('win-section-about') ? 'About (Minimized)' : 'About'}
+        </span>
+      </div>
+
+      {/* 2.5. Blogs (Engineering & AI Research Insights) */}
+      <div
+        className={getItemClass('win-section-blogs')}
+        onClick={() => handleDockItemClick('win-section-blogs')}
+        title="Blogs & Research"
+      >
+        <BlogIcon />
+        <span className="os-dock-tooltip">
+          {minimizedWindows.has('win-section-blogs') ? 'Blogs (Minimized)' : 'Blogs'}
         </span>
       </div>
 

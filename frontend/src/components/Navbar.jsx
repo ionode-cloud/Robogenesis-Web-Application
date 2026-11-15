@@ -16,6 +16,7 @@ import {
   FiBox,
   FiCode,
   FiGlobe,
+  FiBookOpen,
 } from 'react-icons/fi';
 import logoImg from '../assets/logo.png';
 import LoginModal from './LoginModal.jsx';
@@ -23,6 +24,7 @@ import LoginModal from './LoginModal.jsx';
 const NAV_LINKS = [
   { id: 'home', label: 'Home', icon: FiHome },
   { id: 'about', label: 'About', icon: FiInfo },
+  { id: 'blogs', label: 'Blogs', icon: FiBookOpen },
   { id: 'domains', label: 'Domains', icon: FiCpu },
   { id: 'products', label: 'Products', icon: FiBox },
   { id: 'web-development', label: 'Web Development', icon: FiCode },

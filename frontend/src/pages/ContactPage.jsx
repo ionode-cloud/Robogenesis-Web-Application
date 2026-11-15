@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { CONTACT_INFO, ENQUIRY_TYPES, DOMAIN_OPTIONS } from '../data/contactConfig.js';
+import { CONTACT_INFO, LOCATION_CONFIG, ENQUIRY_TYPES, DOMAIN_OPTIONS } from '../data/contactConfig.js';
 import { getApiUrl } from '../config/api.js';
 
 function ContactForm({ navParams, selectedEnquiryType }) {
@@ -201,8 +201,16 @@ function ContactForm({ navParams, selectedEnquiryType }) {
             <div className="contact-info-details">
               <span className="cic-label">Center Address</span>
               <strong className="cic-val">{CONTACT_INFO.addressName}</strong>
-              <span className="cic-sub">{CONTACT_INFO.addressLine1}</span>
-              <span className="cic-country">{CONTACT_INFO.addressCountry}</span>
+              <span className="cic-sub">{CONTACT_INFO.fullAddress}</span>
+              <a
+                href={CONTACT_INFO.mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cic-map-link"
+                title="Open location in Google Maps"
+              >
+                View on Google Maps ↗
+              </a>
             </div>
           </div>
 
@@ -212,8 +220,14 @@ function ContactForm({ navParams, selectedEnquiryType }) {
               📞
             </div>
             <div className="contact-info-details">
-              <span className="cic-label">Phone Enquiries</span>
-              <strong className="cic-val">{CONTACT_INFO.phoneDisplay}</strong>
+              <span className="cic-label">Phone Enquiries / Mobile</span>
+              <a
+                href={`tel:${CONTACT_INFO.phoneCallable}`}
+                className="cic-val cic-phone-link"
+                title="Call Robogenesis"
+              >
+                {CONTACT_INFO.phoneDisplay}
+              </a>
               <span className="cic-sub">Mon–Sat, 9:00 AM – 6:00 PM</span>
             </div>
           </div>
@@ -534,7 +548,74 @@ export default function ContactPage({ onNavigate, navParams }) {
         </div>
       </section>
 
-      {/* 3. FINAL CTA */}
+      {/* 3. PHYSICAL LOCATION & MAP SECTION */}
+      <section className="contact-location-section" id="location">
+        <div className="container-fluid contact-location-container">
+          <div className="contact-location-header">
+            <span className="contact-pill-tag">Visit Our Center</span>
+            <h2 className="contact-panel-title" style={{ marginTop: '8px' }}>
+              Our Physical Location
+            </h2>
+            <p className="contact-panel-desc">
+              Visit our hands-on engineering lab, robotics development center, and technical training facility in Patrapada, Odisha.
+            </p>
+          </div>
+
+          <div className="contact-location-card">
+            <div className="contact-location-grid">
+              <div className="contact-location-details-col">
+                <div className="clp-icon">📍</div>
+                <h3 className="clp-title">{LOCATION_CONFIG.title}</h3>
+                <p className="clp-address">{LOCATION_CONFIG.address}</p>
+
+                <div className="clp-meta-list">
+                  <div className="clp-meta-item">
+                    <span className="clp-meta-icon">📞</span>
+                    <a href={`tel:${CONTACT_INFO.phoneCallable}`} className="clp-meta-link">
+                      {CONTACT_INFO.phoneDisplay}
+                    </a>
+                  </div>
+                  <div className="clp-meta-item">
+                    <span className="clp-meta-icon">🕒</span>
+                    <span>{CONTACT_INFO.workingHours}</span>
+                  </div>
+                </div>
+
+                <div className="clp-status-badge">
+                  <span className="live-pulse-dot" />
+                  <span>Open for Walk-ins &amp; Scheduled Enquiries</span>
+                </div>
+
+                <div style={{ marginTop: '20px' }}>
+                  <a
+                    href={LOCATION_CONFIG.mapUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-get-directions"
+                  >
+                    Open in Google Maps ↗
+                  </a>
+                </div>
+              </div>
+
+              <div className="contact-location-map-col">
+                <iframe
+                  title="Robogenesis Center Location Map"
+                  src={LOCATION_CONFIG.embedMapUrl}
+                  width="100%"
+                  height="100%"
+                  style={{ border: 0, minHeight: '340px', width: '100%', display: 'block' }}
+                  allowFullScreen=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. FINAL CTA */}
       <section className="contact-final-cta-section">
         <div className="container-fluid">
           <div className="contact-final-cta-card">

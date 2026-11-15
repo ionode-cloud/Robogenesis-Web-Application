@@ -7,13 +7,14 @@ import RobotLoader from './components/RobotLoader.jsx';
 
 import HomePage from './pages/HomePage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
+import BlogsPage from './pages/BlogsPage.jsx';
 import DomainsPage from './pages/DomainsPage.jsx';
 import ProductsPage from './pages/ProductsPage.jsx';
 import WebDevPage from './pages/WebDevPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 
-const VALID_PAGES = ['home', 'about', 'domains', 'products', 'web-development', 'contact', 'admin'];
+const VALID_PAGES = ['home', 'about', 'blogs', 'domains', 'products', 'web-development', 'contact', 'admin'];
 
 function parseCurrentRoute() {
   try {
@@ -285,6 +286,12 @@ export default function App() {
         )}
         {currentPage === 'about' && (
           <AboutPage
+            onNavigate={navigateTo}
+            onOpenOs={handleOpenOs}
+          />
+        )}
+        {currentPage === 'blogs' && (
+          <BlogsPage
             onNavigate={navigateTo}
             onOpenOs={handleOpenOs}
           />

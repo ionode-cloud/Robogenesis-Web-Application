@@ -1150,4 +1150,84 @@ export function WebDevIcon({ className = '', style = {} }) {
   );
 }
 
+/**
+ * macOS Blog / Editorial Research Icon
+ * Radiant Crimson-Rose gradient squircle with open technical journal & ribbon bookmark.
+ */
+export function BlogIcon({ className = '', style = {} }) {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      style={{ width: '100%', height: '100%', display: 'block', ...style }}
+    >
+      <defs>
+        <linearGradient id="blog-grad-vivid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fb7185" />
+          <stop offset="45%" stopColor="#e11d48" />
+          <stop offset="100%" stopColor="#9f1239" />
+        </linearGradient>
+        <radialGradient id="blog-glow-vivid" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fda4af" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#be123c" stopOpacity="0" />
+        </radialGradient>
+        <clipPath id="squircle-clip-blog-vivid">
+          <rect x="2" y="2" width="60" height="60" rx="14" ry="14" />
+        </clipPath>
+      </defs>
+
+      {/* Crimson-Rose Squircle */}
+      <rect x="2" y="2" width="60" height="60" rx="14" ry="14" fill="url(#blog-grad-vivid)" />
+      <rect x="2" y="2" width="60" height="60" rx="14" ry="14" stroke="#fecdd3" strokeWidth="0.8" strokeOpacity="0.85" />
+
+      {/* Glow Center */}
+      <circle cx="32" cy="32" r="22" fill="url(#blog-glow-vivid)" />
+
+      {/* Top subtle sheen */}
+      <ellipse cx="32" cy="12" rx="22" ry="7" fill="#ffffff" opacity="0.32" />
+
+      <g clipPath="url(#squircle-clip-blog-vivid)">
+        {/* Open Book Shadow */}
+        <path
+          d="M32 46 C24 43 17 44 14 45.5 L14 26 C17 24.5 24 23.5 32 26.5 C40 23.5 47 24.5 50 26 L50 45.5 C47 44 40 43 32 46 Z"
+          fill="#881337"
+          opacity="0.35"
+        />
+
+        {/* Open Book Pages (White) */}
+        {/* Left Page */}
+        <path
+          d="M31 44 C24 41.5 17 42.5 14 44 L14 24 C17 22.5 24 21.5 31 24 Z"
+          fill="#ffffff"
+        />
+        {/* Right Page */}
+        <path
+          d="M33 44 C40 41.5 47 42.5 50 44 L50 24 C47 22.5 40 21.5 33 24 Z"
+          fill="#ffffff"
+        />
+
+        {/* Center Spine Divider */}
+        <path d="M31 24 L32 44.5 L33 24 Z" fill="#e2e8f0" />
+
+        {/* Golden Ribbon Bookmark */}
+        <polygon points="32,24 35,24 35,34 32,31.5 29,34 29,24" fill="#f59e0b" />
+
+        {/* Content Lines - Left Page */}
+        <rect x="17" y="27" width="9" height="1.8" rx="0.9" fill="#e11d48" opacity="0.85" />
+        <rect x="17" y="31" width="10" height="1.5" rx="0.75" fill="#fda4af" />
+        <rect x="17" y="34.5" width="8" height="1.5" rx="0.75" fill="#fda4af" />
+        <rect x="17" y="38" width="6" height="1.5" rx="0.75" fill="#fda4af" />
+
+        {/* Content Lines - Right Page */}
+        <rect x="37" y="27" width="9" height="1.8" rx="0.9" fill="#e11d48" opacity="0.85" />
+        <rect x="37" y="31" width="9" height="1.5" rx="0.75" fill="#fda4af" />
+        <rect x="37" y="34.5" width="10" height="1.5" rx="0.75" fill="#fda4af" />
+        <rect x="37" y="38" width="7" height="1.5" rx="0.75" fill="#fda4af" />
+      </g>
+    </svg>
+  );
+}
+
 

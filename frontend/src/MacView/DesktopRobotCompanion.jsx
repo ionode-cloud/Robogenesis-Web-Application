@@ -39,7 +39,7 @@ const LANDING_SPEECH_PHRASES = [
   'WELCOME ABOARD! 🎉',
 ];
 
-const VALID_PAGES = ['home', 'about', 'domains', 'products', 'web-development', 'contact'];
+const VALID_PAGES = ['home', 'about', 'blogs', 'domains', 'products', 'web-development', 'contact'];
 
 function getInitialPos(mode) {
   if (mode === 'landing') {
