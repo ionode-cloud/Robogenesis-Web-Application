@@ -255,6 +255,16 @@ Autonomous Robotics & Smart Systems
     }
   }, [isAdmin, token, API_BASE]);
 
+  // Close mobile sidebar on Escape key
+  useEffect(() => {
+    if (!mobileSidebarOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileSidebarOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileSidebarOpen]);
+
   useEffect(() => {
     fetchAdminData();
   }, [fetchAdminData]);
@@ -1294,9 +1304,11 @@ Autonomous Robotics & Smart Systems
                                 </span>
                               </td>
                               <td data-label="Domain & Enquiry">
-                                <span className="domain-pill">{enq.domain}</span>
-                                <div style={{ fontSize: '12px', color: 'var(--admin-text-muted)', marginTop: '3px', fontWeight: 500 }}>
-                                  {enq.enquiryType}
+                                <div className="admin-td-stack">
+                                  <span className="domain-pill">{enq.domain}</span>
+                                  <div style={{ fontSize: '12px', color: 'var(--admin-text-muted)', marginTop: '3px', fontWeight: 500 }}>
+                                    {enq.enquiryType}
+                                  </div>
                                 </div>
                               </td>
                               <td data-label="Message Preview">
@@ -1451,7 +1463,9 @@ Autonomous Robotics & Smart Systems
                                   <div className="admin-client-name">{u.name}</div>
                                 </div>
                               </td>
-                              <td data-label="Email Address">{u.email}</td>
+                              <td data-label="Email Address">
+                                <span className="admin-table-email-text">{u.email}</span>
+                              </td>
                               <td data-label="Role">
                                 <span className="domain-pill" style={{ textTransform: 'capitalize' }}>
                                   {u.role}
@@ -1616,7 +1630,7 @@ Autonomous Robotics & Smart Systems
                         />
                       </div>
 
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap' }}>
                         <button
                           type="submit"
                           className="btn-admin-submit-action"
@@ -1645,7 +1659,7 @@ Autonomous Robotics & Smart Systems
 
                   {/* Right Side: Admin Credentials Table */}
                   <div
-                    className="admin-cred-box"
+                    className="admin-cred-box admin-cred-directory-box"
                     style={{ background: 'var(--admin-card-bg)', padding: '0', overflow: 'hidden' }}
                   >
                     <div
@@ -1655,6 +1669,8 @@ Autonomous Robotics & Smart Systems
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '8px',
                       }}
                     >
                       <div>
@@ -1682,6 +1698,7 @@ Autonomous Robotics & Smart Systems
                             <tr>
                               <td
                                 colSpan={4}
+                                className="admin-table-empty-cell"
                                 style={{ textAlign: 'center', padding: '40px', color: '#94a3b8' }}
                               >
                                 {selectedDate
@@ -1700,7 +1717,9 @@ Autonomous Robotics & Smart Systems
                                     <div className="admin-client-name">{adm.name}</div>
                                   </div>
                                 </td>
-                                <td data-label="Email Address" style={{ color: 'var(--admin-text-main)' }}>{adm.email}</td>
+                                <td data-label="Email Address" style={{ color: 'var(--admin-text-main)' }}>
+                                  <span className="admin-table-email-text">{adm.email}</span>
+                                </td>
                                 <td data-label="Password">
                                   <div className="admin-password-cell">
                                     <span className="admin-password-code">

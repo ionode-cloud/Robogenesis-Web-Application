@@ -504,6 +504,7 @@ export default function AdminBlogManagement({
       {/* Error / Session Banner */}
       {error && (
         <div
+          className="admin-blogs-error-banner"
           style={{
             marginBottom: '18px',
             padding: '12px 18px',
@@ -514,6 +515,7 @@ export default function AdminBlogManagement({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '12px',
           }}
         >
@@ -586,7 +588,7 @@ export default function AdminBlogManagement({
       </div>
 
       {/* 3. Blogs Table Card */}
-      <div className="admin-panel-card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="admin-panel-card admin-blogs-table-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="admin-table-wrap">
           {isLoading ? (
             <div style={{ textAlign: 'center', padding: '60px', color: 'var(--admin-text-muted)' }}>
@@ -671,7 +673,7 @@ export default function AdminBlogManagement({
 
                       {/* Media indicators */}
                       <td data-label="Media Type">
-                        <div style={{ display: 'flex', gap: '6px' }}>
+                        <div className="admin-media-badges-cell" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           {hasImg && (
                             <span
                               className="admin-media-badge"
@@ -1057,8 +1059,8 @@ export default function AdminBlogManagement({
 
               {/* Tags & Publish Switch */}
               <div className="admin-form-switch-row">
-                <div style={{ flex: '1', minWidth: '220px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--admin-text-sub)' }}>
+                <div className="admin-tags-input-wrap">
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--admin-text-sub)', display: 'block', marginBottom: '6px' }}>
                     Tags (comma separated)
                   </label>
                   <input
@@ -1169,7 +1171,7 @@ export default function AdminBlogManagement({
                 </div>
               ) : null}
 
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
                 <span className="domain-pill">{previewBlog.category || 'Robotics'}</span>
                 <span style={{ fontSize: '12px', color: 'var(--admin-text-muted)' }}>
                   {previewBlog.readTime || '4 min read'}
@@ -1200,9 +1202,8 @@ export default function AdminBlogManagement({
             </div>
 
             <div
-              className="admin-blog-modal-actions"
+              className="admin-blog-modal-actions admin-blog-preview-actions"
               style={{
-                padding: '14px 24px',
                 margin: 0,
                 display: 'flex',
                 alignItems: 'center',
@@ -1214,7 +1215,7 @@ export default function AdminBlogManagement({
               {previewBlog.id !== 'preview_temp' ? (
                 <button
                   type="button"
-                  className="btn-admin-modal-action cancel"
+                  className="btn-admin-modal-action cancel admin-preview-delete-btn"
                   style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fef2f2' }}
                   onClick={() => {
                     const id = previewBlog.id;
@@ -1226,7 +1227,7 @@ export default function AdminBlogManagement({
                 >
                   <FiTrash2 size={14} /> Delete Blog
                 </button>
-              ) : <div />}
+              ) : <div className="admin-modal-spacer" />}
 
               <div className="admin-blog-modal-actions-right" style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
                 {previewBlog.id !== 'preview_temp' && (
